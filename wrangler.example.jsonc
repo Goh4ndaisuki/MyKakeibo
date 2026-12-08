@@ -1,0 +1,34 @@
+// 設定のひな形。`wrangler.jsonc` という名前でコピーして使う（wrangler.jsonc は Git に載らない）
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kakeibo",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // ビルドした画面（dist/）を配信。/api/* だけ Worker のコードが処理する
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // D1 データベース。database_id は `npx wrangler d1 create kakeibo` の出力に置き換える
+  // ※ このファイル（wrangler.jsonc）は .gitignore で Git から除外している。
+  //   wrangler.example.jsonc をコピーして作り、自分の値はこちらにだけ書く
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kakeibo",
+      "database_id": "ここに d1 create で表示された ID を貼る",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Cloudflare Access の設定値（TEAM_DOMAIN / POLICY_AUD）は、このファイルには書かない。
+  // 公開リポジトリに載らないよう、次のコマンドで Cloudflare に直接登録する（手順書 6 章）:
+  //   npx wrangler secret put TEAM_DOMAIN
+  //   npx wrangler secret put POLICY_AUD
+
+  "observability": { "enabled": true }
+}
