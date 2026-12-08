@@ -33,6 +33,18 @@ async function getKeys(teamDomain: string, fetcher: typeof fetch, force = false)
   return keyCache.keys;
 }
 
+// 取り込み済みの公開鍵を再利用し、リクエストごとの CPU 時間を減らす
+const importedKeys = new Map<string, Promise<CryptoKey>>();
+function importKey(jwk: Jwk): Promise<CryptoKey> {
+  const id = `${jwk.kid ?? ''}:${jwk.n ?? ''}`;
+  let p = importedKeys.get(id);
+  if (!p) {
+    p = crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    importedKeys.set(id, p);
+  }
+  return p;
+}
+
 function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
   const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4);
   const bin = atob(b64);
@@ -67,7 +79,7 @@ export async function verifyAccessJwt(
   if (!jwk) { keys = await getKeys(teamDomain, fetcher, true); jwk = keys.find(k => k.kid === header.kid); }
   if (!jwk) return { ok: false, status: 401, reason: '署名鍵が見つかりません' };
 
-  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const key = await importKey(jwk);
   const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlToBytes(sig), new TextEncoder().encode(`${h}.${p}`));
   if (!valid) return { ok: false, status: 401, reason: '署名が正しくありません' };
 

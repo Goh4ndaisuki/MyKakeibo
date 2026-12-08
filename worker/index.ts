@@ -5,13 +5,14 @@
  */
 import type { ApiError } from '../shared/types';
 import { authenticate } from './auth';
-import { pull, push, replaceAll, wipeAll } from './sync';
+import { pull, push, replaceAppend, replaceBegin, wipeAll } from './sync';
 import type { Env } from './types';
 import { BadRequest, parseEntries, parseSettings, parseStampedSettings } from './validate';
 
-const MAX_BODY_BYTES = 8 * 1024 * 1024;
-const MAX_PUSH = 5000;
-const MAX_REPLACE = 20000;
+// 無料プランの Worker は 1 リクエストあたりの CPU 時間が約 10ms まで。
+// 送信は 1,000 件まで（端末側は 300 件ずつ送る）に抑え、JSON の解析・検証が重くならないようにする
+const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_PUSH = 1000;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -74,11 +75,17 @@ export async function handleApi(request: Request, env: Env, fetcher: typeof fetc
         return json(await push(env.DB, entries, settings));
       }
 
-      case 'POST /api/replace': {
+      case 'POST /api/replace/begin': {
         const body = await readJson(request);
-        const entries = parseEntries(body.entries, now, MAX_REPLACE);
-        const settings = parseSettings(body.settings);
-        return json(await replaceAll(env.DB, entries, settings, now));
+        return json(await replaceBegin(env.DB, parseSettings(body.settings), now));
+      }
+
+      case 'POST /api/replace/append': {
+        const body = await readJson(request);
+        const entries = parseEntries(body.entries, now, MAX_PUSH);
+        const updatedAt = body.updatedAt;
+        if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt > now + 60_000) throw new BadRequest('updatedAt が不正です');
+        return json(await replaceAppend(env.DB, entries, updatedAt));
       }
 
       case 'DELETE /api/all':

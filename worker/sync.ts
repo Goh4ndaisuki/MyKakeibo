@@ -13,8 +13,11 @@ const REV = "(SELECT value FROM meta WHERE key = 'rev')";
 const BUMP = "UPDATE meta SET value = value + 1 WHERE key = 'rev'";
 /** 1文あたりの行数。D1 は1文に渡せる値が100個までなので 11列×9行＝99個 */
 const ROWS_PER_STMT = 9;
-/** 取り込み1回あたりの最大件数 */
-export const PULL_LIMIT = 2000;
+/**
+ * 取り込み1回あたりの最大件数。
+ * 無料プランの Worker は 1 リクエストあたりの CPU 時間が約 10ms までなので、応答の JSON 化が重くならない件数にする
+ */
+export const PULL_LIMIT = 1000;
 
 interface EntryRow {
   id: string; type: 'expense' | 'income'; amount: number; category: string; tag: string;
@@ -107,20 +110,28 @@ export async function pull(db: D1Database, since: number, after: string | null):
 const tombstoneAll = (db: D1Database, now: number) =>
   db.prepare(`UPDATE entries SET deleted = 1, amount = 0, category = '', tag = '', memo = '', updated_at = ?, rev = ${REV} WHERE deleted = 0 OR amount != 0 OR memo != ''`).bind(now);
 
-/** 復元：サーバーの全データを送られた内容で置き換える */
-export async function replaceAll(db: D1Database, entries: Entry[], settings: Settings, now: number): Promise<ReplaceResponse> {
-  const rows = entries.filter(e => !e.deleted).map(e => ({ ...e, updatedAt: now }));
+/**
+ * 復元の開始：既存の記録をすべて削除済みにし、設定を置き換える。
+ * 記録本体は replaceAppend で小分けに送る（無料プランの CPU 時間の上限に収めるため）。
+ */
+export async function replaceBegin(db: D1Database, settings: Settings, now: number): Promise<ReplaceResponse> {
   const res = await db.batch<{ value: number }>([
     db.prepare(BUMP),
     tombstoneAll(db, now),
-    ...upsertEntries(db, rows, 'force'),
     upsertSettings(db, { value: settings, updatedAt: now }, 'force'),
     readRev(db)
   ]);
   return { rev: res[res.length - 1]?.results[0]?.value ?? 0, updatedAt: now };
 }
 
+/** 復元の続き：記録を無条件で書き込む（updatedAt は replaceBegin が返した値にそろえる） */
+export async function replaceAppend(db: D1Database, entries: Entry[], updatedAt: number): Promise<ReplaceResponse> {
+  const rows = entries.filter(e => !e.deleted).map(e => ({ ...e, updatedAt }));
+  const res = await db.batch<{ value: number }>([db.prepare(BUMP), ...upsertEntries(db, rows, 'force'), readRev(db)]);
+  return { rev: res[res.length - 1]?.results[0]?.value ?? 0, updatedAt };
+}
+
 /** 全削除：記録を消し、設定を初期状態に戻す */
 export async function wipeAll(db: D1Database, now: number): Promise<ReplaceResponse> {
-  return replaceAll(db, [], DEFAULT_SETTINGS, now);
+  return replaceBegin(db, DEFAULT_SETTINGS, now);
 }

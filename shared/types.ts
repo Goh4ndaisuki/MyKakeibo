@@ -73,12 +73,7 @@ export interface PullResponse {
   entries: Entry[];
   settings: StampedSettings | null;
 }
-/** POST /api/replace の送信内容（復元） */
-export interface ReplaceBody {
-  entries: Entry[];
-  settings: Settings;
-}
-/** POST /api/replace, DELETE /api/all の応答 */
+/** POST /api/replace/begin, /api/replace/append, DELETE /api/all の応答 */
 export interface ReplaceResponse {
   rev: number;
   /** サーバーが付けた変更日時。端末側もこの値にそろえる */

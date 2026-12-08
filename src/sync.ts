@@ -6,7 +6,7 @@
  *
  * 起動時・記録した直後（少し待ってまとめて）・通信回復時・アプリに戻ったときに自動で実行する。
  */
-import type { Backup, Entry, PullResponse, PushBody, PushResponse, ReplaceResponse, Settings, SyncState } from '../shared/types';
+import type { Entry, PullResponse, PushBody, PushResponse, ReplaceResponse, Settings, SyncState } from '../shared/types';
 import * as db from './db';
 
 /** ログインが切れている（Cloudflare Access のログイン画面へ転送された） */
@@ -14,7 +14,8 @@ export class LoginRequired extends Error {}
 /** 通信できない */
 export class Offline extends Error {}
 
-const PUSH_CHUNK = 1000;
+/** 1 回に送る件数（無料プランの Worker の CPU 時間の上限に余裕を持って収まる量） */
+const PUSH_CHUNK = 300;
 
 /** API 呼び出し。Access のログイン切れは転送（リダイレクト）として返ってくるので、追いかけずに判定する */
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -147,13 +148,27 @@ export class SyncEngine {
     }
   }
 
-  /** 復元：サーバーの全データを置き換えてから、端末も同じ内容にする（オンライン必須） */
+  /**
+   * 復元：サーバーの全データを置き換えてから、端末も同じ内容にする（オンライン必須）。
+   * 記録は 300 件ずつ送る。途中で失敗した場合はエラーにし、端末側は元のまま残す（もう一度実行すればやり直せる）
+   */
   async replace(entries: Entry[], settings: Settings): Promise<{ entries: Entry[]; settings: { value: Settings; updatedAt: number } }> {
     if (this.running) await this.running;
-    const res = await api<ReplaceResponse>('POST', '/api/replace', { entries, settings } satisfies Pick<Backup, 'entries'> & { settings: Settings });
-    const local = entries.filter(e => !e.deleted).map(e => ({ ...e, updatedAt: res.updatedAt }));
-    const stamped = { value: settings, updatedAt: res.updatedAt };
-    await db.replaceAllLocal(local, stamped, { rev: res.rev, after: null });
+    const begin = await api<ReplaceResponse>('POST', '/api/replace/begin', { settings });
+    const rows = entries.filter(e => !e.deleted);
+    let rev = begin.rev;
+    try {
+      for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
+        const r = await api<ReplaceResponse>('POST', '/api/replace/append', { entries: rows.slice(i, i + PUSH_CHUNK), updatedAt: begin.updatedAt });
+        rev = r.rev;
+      }
+    } catch (e) {
+      if (e instanceof LoginRequired || e instanceof Offline) throw e;
+      throw new Error('復元が途中で止まりました。通信できる場所で、もう一度「バックアップから復元」を実行してください');
+    }
+    const local = rows.map(e => ({ ...e, updatedAt: begin.updatedAt }));
+    const stamped = { value: settings, updatedAt: begin.updatedAt };
+    await db.replaceAllLocal(local, stamped, { rev, after: null });
     await db.setMeta('lastSyncAt', Date.now());
     this.set({ kind: 'synced', at: Date.now() });
     return { entries: local, settings: stamped };
