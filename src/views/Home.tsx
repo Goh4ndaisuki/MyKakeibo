@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
+import { Delta } from '../components/Delta';
 import { EntryItem } from '../components/EntryItem';
 import { useMonth, useStore } from '../store';
 import type { Entry, ViewId } from '../../shared/types';
-import { currentYm, daysInMonth, monthNum, signed, totals, yen } from '../utils';
+import { currentYm, daysInMonth, monthNum, prevRange, signed, totals, upToDay, yen } from '../utils';
 
 interface Props {
   ym: string;
@@ -14,6 +15,9 @@ export function Home({ ym, onOpen, go }: Props) {
   const { settings } = useStore();
   const month = useMonth(ym);
   const t = useMemo(() => totals(month), [month]);
+  const prev = prevRange(ym);
+  const prevAll = useMonth(prev.ym);
+  const p = useMemo(() => totals(upToDay(prevAll, prev.untilDay)), [prevAll, prev.untilDay]);
   const budget = settings.budget;
 
   let budgetCard;
@@ -54,6 +58,13 @@ export function Home({ ym, onOpen, go }: Props) {
           <div><small>収入</small><b className="num">{yen(t.inc)}</b></div>
           <div><small>支出</small><b className="num">{yen(t.exp)}</b></div>
         </div>
+        {(p.inc > 0 || p.exp > 0) && (
+          <div className="cmpline">
+            <span>{prev.untilDay !== null ? '先月同日比' : '先月比'}</span>
+            <span>支出 <Delta cur={t.exp} prev={p.exp} upIsGood={false} plain /></span>
+            <span>収支 <Delta cur={t.bal} prev={p.bal} upIsGood plain showPct={false} /></span>
+          </div>
+        )}
       </div>
       <div className="card">{budgetCard}</div>
       <div className="card">

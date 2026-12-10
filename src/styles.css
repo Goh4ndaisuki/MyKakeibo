@@ -258,3 +258,27 @@ nav.tabs .fab-slot { position: relative; height: var(--tabbar-h); }
 .sync-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .btn:disabled { opacity: .5; }
 @media (max-width: 380px) { .sync-badge:not(.big) .t { display: none; } .sync-badge:not(.big) { padding: 0 9px; } header h1 { font-size: 18px; } }
+
+/* ---------- 先月との比較 ---------- */
+.delta { font-weight: 700; white-space: nowrap; font-size: 13px; }
+.delta.good { color: var(--income); }
+.delta.bad { color: var(--critical); }
+.delta.flat { color: var(--text-2); }
+.prevline { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.hero .cmpline { margin-top: 10px; font-size: 12px; opacity: .95; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.hero .cmpline .delta { font-size: 12px; color: #fff; }
+.cmp { font-size: 13px; }
+.cmp-row { display: grid; grid-template-columns: 1fr 74px 74px 96px; gap: 4px; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--border); }
+.cmp-row:last-child { border-bottom: none; }
+.cmp-row.head { font-size: 11px; color: var(--text-2); font-weight: 700; padding-top: 0; }
+.cmp-row.head span, .cmp-row > span:not(.name) { text-align: right; }
+.cmp-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cmp-row .name .e { margin-right: 4px; }
+.cmp-row .prev { color: var(--text-2); }
+.cmp-row .delta { font-size: 12px; }
+.cmp-row.click { cursor: pointer; border-radius: 8px; }
+.cmp-row.click:active { background: var(--surface-2); }
+.range-seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 2px; }
+.range-seg button { border: none; background: none; font-size: 12px; font-weight: 700; color: var(--text-2); padding: 4px 10px; border-radius: 999px; cursor: pointer; font-family: inherit; }
+.range-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+@media (max-width: 380px) { .cmp-row { grid-template-columns: 1fr 66px 66px 84px; font-size: 12px; } }

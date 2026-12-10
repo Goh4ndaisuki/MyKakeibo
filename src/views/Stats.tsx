@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { BalanceChart, type BalancePoint } from '../components/BalanceChart';
 import { BreakdownRows } from '../components/BreakdownRows';
+import { CompareRows } from '../components/CompareRows';
+import { Delta } from '../components/Delta';
 import { EntryItem } from '../components/EntryItem';
 import { TrendChart, type MonthPoint, type Series } from '../components/TrendChart';
 import { useStore } from '../store';
 import type { Entry, EntryType, StatsFilter } from '../../shared/types';
-import { addMonths, emo, groupSum, monthNum, signed, sum, tkey, totals, TYPE_JA, yen } from '../utils';
+import { addMonths, emo, groupSum, monthNum, prevRange, signed, sum, tkey, totals, TYPE_JA, upToDay, yen } from '../utils';
 
 interface Props {
   ym: string;
@@ -13,12 +16,14 @@ interface Props {
   onOpen: (e: Entry) => void;
 }
 
-const TREND_MONTHS = 6;
 
 export function Stats({ ym, filter, setFilter, onOpen }: Props) {
   const { byMonth, settings } = useStore();
   const { type, tag } = filter;
+  const [span, setSpan] = useState<6 | 12>(6);
   const month = byMonth.get(ym) ?? [];
+  const prev = prevRange(ym);
+  const prevMonth = useMemo(() => upToDay(byMonth.get(prev.ym) ?? [], prev.untilDay), [byMonth, prev.ym, prev.untilDay]);
   const cats = settings.categories[type];
 
   // 存在しないカテゴリで絞り込んだままにならないように
@@ -32,6 +37,28 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
   const filtered = useMemo(() => month.filter(match), [month, match]);
   const fTotal = useMemo(() => sum(filtered), [filtered]);
   const t = useMemo(() => totals(month), [month]);
+  const prevTotal = useMemo(() => sum(prevMonth.filter(match)), [prevMonth, match]);
+  const upIsGood = type === 'income';
+
+  // 先月との比較（絞り込みなし：カテゴリ別、カテゴリ選択時：タグ別）
+  const compareRows = useMemo((): [string, number, number][] | null => {
+    if (tag !== null) return null;
+    const key = cat ? (e: Entry) => e.tag : (e: Entry) => e.category;
+    const pick = (list: Entry[]) => list.filter(e => e.type === type && (!cat || e.category === cat));
+    const curMap = new Map(groupSum(pick(month), key));
+    const prevMap = new Map(groupSum(pick(prevMonth), key));
+    const keys = [...new Set([...curMap.keys(), ...prevMap.keys()])];
+    return keys
+      .map((k): [string, number, number] => [k, curMap.get(k) ?? 0, prevMap.get(k) ?? 0])
+      .sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+  }, [tag, cat, type, month, prevMonth]);
+
+  const balance = useMemo((): BalancePoint[] =>
+    Array.from({ length: span }, (_, i) => {
+      const m = addMonths(ym, i - (span - 1));
+      const tt = totals(byMonth.get(m) ?? []);
+      return { ym: m, inc: tt.inc, exp: tt.exp };
+    }), [ym, span, byMonth]);
 
   // タグの候補：設定済みのタグ＋この月の記録にあるタグ
   const tagChips = useMemo(() => {
@@ -51,7 +78,7 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
   const color = type === 'income' ? 'var(--income)' : 'var(--series-income)';
 
   const trend = useMemo((): { months: MonthPoint[]; series: Series[] } => {
-    const yms = Array.from({ length: TREND_MONTHS }, (_, i) => addMonths(ym, i - (TREND_MONTHS - 1)));
+    const yms = Array.from({ length: span }, (_, i) => addMonths(ym, i - (span - 1)));
     if (!cat) {
       return {
         series: [{ name: '収入', color: 'var(--series-income)' }, { name: '支出', color: 'var(--series-expense)' }],
@@ -62,7 +89,7 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
       series: [{ name: [cat, ...(tag !== null ? [tag || 'タグなし'] : [])].join(' › '), color: type === 'income' ? 'var(--income)' : 'var(--series-expense)' }],
       months: yms.map(m => ({ ym: m, vals: [sum((byMonth.get(m) ?? []).filter(match))] }))
     };
-  }, [ym, cat, tag, type, byMonth, match]);
+  }, [ym, span, cat, tag, type, byMonth, match]);
 
   const setType = (t2: EntryType) => { if (t2 !== type) setFilter({ type: t2, cat: null, tag: null }); };
   const setCat = (c: string | null) => setFilter({ type, cat: c, tag: null });
@@ -106,6 +133,9 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
           {cat && typeTotal > 0 && `　${TYPE_JA[type]}全体の ${Math.round((fTotal / typeTotal) * 100)}%`}
           {!cat && <>　（収入 {yen(t.inc)} ／ 支出 {yen(t.exp)} ／ 収支 <span className={t.bal >= 0 ? 'pos' : 'neg'}>{signed(t.bal)}</span>）</>}
         </div>
+        <div className="prevline">
+          {prev.label} {yen(prevTotal)}　→　<Delta cur={fTotal} prev={prevTotal} upIsGood={upIsGood} />
+        </div>
       </div>
 
       {breakdown && (
@@ -123,8 +153,28 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
         </div>
       )}
 
+      {compareRows && (
+        <div className="card">
+          <h2>先月との比較（{cat ? `${cat}のタグ別` : `カテゴリ別の${TYPE_JA[type]}`}）</h2>
+          {prev.untilDay !== null && <p className="note" style={{ margin: '-6px 0 8px' }}>今月は途中なので、先月も{prev.untilDay}日までの金額で比べています</p>}
+          {compareRows.length ? (
+            <CompareRows
+              rows={compareRows} withEmoji={!cat} upIsGood={upIsGood}
+              onPick={k => { if (cat) setTag(k); else setCat(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            />
+          ) : <div className="empty">今月・先月とも記録がありません</div>}
+        </div>
+      )}
+
       <div className="card">
-        <h2>{cat ? `${path.slice(1).join(' › ')}の推移（直近${TREND_MONTHS}か月）` : `月ごとの収支（直近${TREND_MONTHS}か月）`}</h2>
+        <h2>
+          {cat ? `${path.slice(1).join(' › ')}の推移` : '月ごとの収入と支出'}
+          <span className="range-seg" role="group" aria-label="表示する期間">
+            {([6, 12] as const).map(n => (
+              <button key={n} className={span === n ? 'on' : ''} onClick={() => setSpan(n)}>{n}か月</button>
+            ))}
+          </span>
+        </h2>
         {!cat && (
           <div className="legend">
             <span><i style={{ background: 'var(--series-income)' }} />収入</span>
@@ -133,6 +183,17 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
         )}
         <TrendChart months={trend.months} series={trend.series} currentYm={ym} showBalance={!cat} />
       </div>
+
+      {!cat && (
+        <div className="card">
+          <h2>毎月の収支（直近{span}か月）</h2>
+          <div className="legend">
+            <span><i style={{ background: 'var(--income)' }} />黒字（0より上）</span>
+            <span><i style={{ background: 'var(--critical)' }} />赤字（0より下）</span>
+          </div>
+          <BalanceChart months={balance} currentYm={ym} />
+        </div>
+      )}
 
       {cat && (
         <div className="card">

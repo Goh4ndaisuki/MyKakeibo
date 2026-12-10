@@ -82,3 +82,27 @@ export function downloadFile(name: string, text: string, mime: string): void {
 export const vibrate = (): void => {
   try { navigator.vibrate?.(8); } catch { /* 非対応端末 */ }
 };
+
+/** 前月との差。good は「増えると良いか」（収入・収支は true、支出は false） */
+export interface Change { diff: number; pct: number | null; dir: 'up' | 'down' | 'flat' }
+export function change(cur: number, prev: number): Change {
+  const diff = cur - prev;
+  return {
+    diff,
+    pct: prev !== 0 ? Math.round((diff / Math.abs(prev)) * 100) : null,
+    dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat'
+  };
+}
+
+/**
+ * 前月比で比べる「先月の範囲」。
+ * 表示中の月が今月なら、先月も同じ日まで（例：12/10 なら 11/1〜11/10）に揃える。途中の月を丸1か月と比べないため
+ */
+export function prevRange(ym: string): { ym: string; untilDay: number | null; label: string } {
+  const p = addMonths(ym, -1);
+  if (ym !== currentYm()) return { ym: p, untilDay: null, label: `先月（${monthNum(p)}月）` };
+  const day = Math.min(new Date().getDate(), daysInMonth(p));
+  return { ym: p, untilDay: day, label: `先月同日まで（${monthNum(p)}/1〜${monthNum(p)}/${day}）` };
+}
+export const upToDay = (list: readonly Entry[], day: number | null): Entry[] =>
+  day === null ? [...list] : list.filter(e => Number(e.date.slice(8, 10)) <= day);

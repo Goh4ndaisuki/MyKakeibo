@@ -70,9 +70,11 @@ export function TrendChart({ months, series, currentYm, showBalance = false }: P
           return (
             <g key={m.ym}>
               {m.vals.map((v, j) => v > 0 && <path key={j} d={bar(x0 + j * (bw + 2), bw, v)} fill={series[j]?.color} />)}
-              <text x={cx} y={H - 6} textAnchor="middle" style={m.ym === currentYm ? { fontWeight: 700, fill: 'var(--text)' } : undefined}>
-                {monthNum(m.ym)}月
-              </text>
+              {(months.length <= 8 || i % 2 === (months.length - 1) % 2 || m.ym === currentYm) && (
+                <text x={cx} y={H - 6} textAnchor="middle" style={m.ym === currentYm ? { fontWeight: 700, fill: 'var(--text)' } : undefined}>
+                  {monthNum(m.ym)}月
+                </text>
+              )}
               <rect
                 x={L + gw * i} y={T} width={gw} height={H - T} fill="transparent"
                 onPointerMove={e => onPointer(i, e.currentTarget)}
