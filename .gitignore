@@ -17,3 +17,7 @@ wrangler.jsonc
 # その他
 *.local
 .DS_Store
+
+# 非公開の資料（GitHub に載せない）
+docs/要件定義書.md
+docs/private/
