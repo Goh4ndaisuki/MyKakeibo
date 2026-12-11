@@ -15,7 +15,6 @@ function explain(e: unknown): string {
 }
 
 const THEMES: { id: ThemePref; label: string }[] = [
-  { id: 'system', label: '端末に合わせる' },
   { id: 'light', label: 'ライト' },
   { id: 'dark', label: 'ダーク' }
 ];
@@ -152,12 +151,12 @@ export function Settings({ theme, setTheme }: { theme: ThemePref; setTheme: (t: 
     <section className="view active">
       <div className="card">
         <h2>画面の表示</h2>
-        <div className="seg seg3" role="group" aria-label="画面の明るさ">
+        <div className="seg" role="group" aria-label="画面の明るさ">
           {THEMES.map(t => (
             <button key={t.id} className={theme === t.id ? 'on' : ''} onClick={() => setTheme(t.id)}>{t.label}</button>
           ))}
         </div>
-        <p className="note">「端末に合わせる」は、スマホのダークモード設定に自動で合わせます。この設定は端末ごとに保存されます</p>
+        <p className="note">最初はライトです。いつでも切り替えられ、設定は端末ごとに保存されます</p>
       </div>
 
       <div className="card">

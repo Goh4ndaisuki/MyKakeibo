@@ -372,8 +372,6 @@ nav.tabs .fab-slot { position: relative; height: var(--tabbar-h); }
 .page-nav button.prev { text-align: left; }
 
 /* ---------- 表示（テーマ） ---------- */
-.seg.seg3 { grid-template-columns: repeat(3, 1fr); }
-.seg.seg3 button { font-size: 14px; padding: 9px 4px; }
 
 /* 集計画面はメニューボタンがある分、同期バッジをアイコンだけにする */
 header .month-nav { flex: none; }
