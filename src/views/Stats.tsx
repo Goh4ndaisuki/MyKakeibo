@@ -6,18 +6,21 @@ import { Delta } from '../components/Delta';
 import { EntryItem } from '../components/EntryItem';
 import { TrendChart, type MonthPoint, type Series } from '../components/TrendChart';
 import { useStore } from '../store';
-import type { Entry, EntryType, StatsFilter } from '../../shared/types';
+import type { Entry, EntryType, StatsFilter, StatsPage } from '../../shared/types';
+import { STATS_PAGES } from '../components/StatsMenu';
 import { addMonths, emo, groupSum, monthNum, prevRange, signed, sum, tkey, totals, TYPE_JA, upToDay, yen } from '../utils';
 
 interface Props {
   ym: string;
+  page: StatsPage;
+  onPage: (p: StatsPage) => void;
   filter: StatsFilter;
   setFilter: (f: StatsFilter) => void;
   onOpen: (e: Entry) => void;
 }
 
 
-export function Stats({ ym, filter, setFilter, onOpen }: Props) {
+export function Stats({ ym, page, onPage, filter, setFilter, onOpen }: Props) {
   const { byMonth, settings } = useStore();
   const { type, tag } = filter;
   const [span, setSpan] = useState<6 | 12>(6);
@@ -42,7 +45,6 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
 
   // 先月との比較（絞り込みなし：カテゴリ別、カテゴリ選択時：タグ別）
   const compareRows = useMemo((): [string, number, number][] | null => {
-    if (tag !== null) return null;
     const key = cat ? (e: Entry) => e.tag : (e: Entry) => e.category;
     const pick = (list: Entry[]) => list.filter(e => e.type === type && (!cat || e.category === cat));
     const curMap = new Map(groupSum(pick(month), key));
@@ -51,7 +53,7 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
     return keys
       .map((k): [string, number, number] => [k, curMap.get(k) ?? 0, prevMap.get(k) ?? 0])
       .sort((a, b) => b[1] - a[1] || b[2] - a[2]);
-  }, [tag, cat, type, month, prevMonth]);
+  }, [cat, type, month, prevMonth]);
 
   const balance = useMemo((): BalancePoint[] =>
     Array.from({ length: span }, (_, i) => {
@@ -95,114 +97,164 @@ export function Stats({ ym, filter, setFilter, onOpen }: Props) {
   const setCat = (c: string | null) => setFilter({ type, cat: c, tag: null });
   const setTag = (tg: string | null) => setFilter({ type, cat, tag: tg });
 
-  return (
-    <section className="view active">
-      <div className="seg" style={{ marginBottom: 10, background: '#e4eaf3' }}>
-        {(['expense', 'income'] as const).map(t2 => (
-          <button key={t2} className={type === t2 ? 'on' : ''} onClick={() => setType(t2)}>{TYPE_JA[t2]}</button>
+  const pick = (k: string) => {
+    if (cat) { setTag(k); onPage('breakdown'); } else setCat(k);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const idx = STATS_PAGES.findIndex(p => p.id === page);
+  const prevPage = STATS_PAGES[idx - 1];
+  const nextPage = STATS_PAGES[idx + 1];
+  const goPage = (p: StatsPage) => { onPage(p); window.scrollTo(0, 0); };
+
+  const typeSeg = (
+    <div className="seg" style={{ marginBottom: 10, background: 'var(--seg-bg)' }}>
+      {(['expense', 'income'] as const).map(t2 => (
+        <button key={t2} className={type === t2 ? 'on' : ''} onClick={() => setType(t2)}>{TYPE_JA[t2]}</button>
+      ))}
+    </div>
+  );
+
+  const filters = (withTags: boolean) => (
+    <div className="filters">
+      <div className="tagrow">
+        <button className={`tag${cat ? '' : ' on'}`} onClick={() => setCat(null)}>すべて</button>
+        {cats.map(c => (
+          <button key={c} className={`tag${c === cat ? ' on' : ''}`} onClick={() => setCat(c)}>{emo(c)} {c}</button>
         ))}
       </div>
-
-      <div className="filters">
-        <div className="tagrow">
-          <button className={`tag${cat ? '' : ' on'}`} onClick={() => setCat(null)}>すべて</button>
-          {cats.map(c => (
-            <button key={c} className={`tag${c === cat ? ' on' : ''}`} onClick={() => setCat(c)}>{emo(c)} {c}</button>
+      {withTags && cat && (
+        <div className="tagrow sub">
+          <button className={`tag${tag === null ? ' on' : ''}`} onClick={() => setTag(null)}>{cat}のすべて</button>
+          {tagChips.tags.map(tg => (
+            <button key={tg} className={`tag${tg === tag ? ' on' : ''}`} onClick={() => setTag(tg)}>{tg}</button>
           ))}
+          {tagChips.hasNone && <button className={`tag${tag === '' ? ' on' : ''}`} onClick={() => setTag('')}>タグなし</button>}
         </div>
-        {cat && (
-          <div className="tagrow sub">
-            <button className={`tag${tag === null ? ' on' : ''}`} onClick={() => setTag(null)}>{cat}のすべて</button>
-            {tagChips.tags.map(tg => (
-              <button key={tg} className={`tag${tg === tag ? ' on' : ''}`} onClick={() => setTag(tg)}>{tg}</button>
-            ))}
-            {tagChips.hasNone && <button className={`tag${tag === '' ? ' on' : ''}`} onClick={() => setTag('')}>タグなし</button>}
+      )}
+    </div>
+  );
+
+  const spanSeg = (
+    <span className="range-seg" role="group" aria-label="表示する期間">
+      {([6, 12] as const).map(n => (
+        <button key={n} className={span === n ? 'on' : ''} onClick={() => setSpan(n)}>{n}か月</button>
+      ))}
+    </span>
+  );
+
+  const pageNav = (
+    <div className="page-nav">
+      {prevPage && <button className="prev" onClick={() => goPage(prevPage.id)}>‹ {prevPage.label}</button>}
+      {nextPage && <button className="next" onClick={() => goPage(nextPage.id)}>{nextPage.label} ›</button>}
+    </div>
+  );
+
+  // 比較ページはタグで絞り込んでいると表が出せないので、カテゴリまでで比べる
+  const compareCat = cat;
+
+  return (
+    <section className="view active">
+      {page === 'breakdown' && (
+        <>
+          {typeSeg}
+          {filters(true)}
+          <div className="card fsum">
+            <div className="path">
+              {monthNum(ym)}月 ・ {path.map((p, i) => (
+                <span key={i}>{i > 0 && ' › '}{i === path.length - 1 ? <b>{p}</b> : p}</span>
+              ))}
+            </div>
+            <div className="tot num">{yen(fTotal)}</div>
+            <div className="meta">
+              {filtered.length}件
+              {cat && typeTotal > 0 && `　${TYPE_JA[type]}全体の ${Math.round((fTotal / typeTotal) * 100)}%`}
+              {!cat && <>　（収支 <span className={t.bal >= 0 ? 'pos' : 'neg'}>{signed(t.bal)}</span>）</>}
+            </div>
+            <div className="prevline">
+              {prev.label} {yen(prevTotal)}　→　<Delta cur={fTotal} prev={prevTotal} upIsGood={upIsGood} />
+            </div>
           </div>
-        )}
-      </div>
 
-      <div className="card fsum">
-        <div className="path">
-          {monthNum(ym)}月 ・ {path.map((p, i) => (
-            <span key={i}>{i > 0 && ' › '}{i === path.length - 1 ? <b>{p}</b> : p}</span>
-          ))}
-        </div>
-        <div className="tot num">{yen(fTotal)}</div>
-        <div className="meta">
-          {filtered.length}件
-          {cat && typeTotal > 0 && `　${TYPE_JA[type]}全体の ${Math.round((fTotal / typeTotal) * 100)}%`}
-          {!cat && <>　（収入 {yen(t.inc)} ／ 支出 {yen(t.exp)} ／ 収支 <span className={t.bal >= 0 ? 'pos' : 'neg'}>{signed(t.bal)}</span>）</>}
-        </div>
-        <div className="prevline">
-          {prev.label} {yen(prevTotal)}　→　<Delta cur={fTotal} prev={prevTotal} upIsGood={upIsGood} />
-        </div>
-      </div>
+          {breakdown && (
+            <div className="card">
+              <h2>{cat ? `${cat}のタグ別` : `カテゴリ別の${TYPE_JA[type]}`}</h2>
+              {breakdown.length ? (
+                <>
+                  <BreakdownRows groups={breakdown} total={cat ? fTotal : typeTotal} color={color} withEmoji={!cat} onPick={pick} />
+                  {!cat && <p className="note">カテゴリをタップするとタグ別の内訳が見られます</p>}
+                </>
+              ) : <div className="empty">{cat ? 'この月の記録がありません' : `${TYPE_JA[type]}の記録がありません`}</div>}
+            </div>
+          )}
 
-      {breakdown && (
-        <div className="card">
-          <h2>{cat ? `${cat}のタグ別` : `カテゴリ別の${TYPE_JA[type]}`}</h2>
-          {breakdown.length ? (
-            <>
-              <BreakdownRows
-                groups={breakdown} total={cat ? fTotal : typeTotal} color={color} withEmoji={!cat}
-                onPick={k => { if (cat) setTag(k); else setCat(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-              />
-              {!cat && <p className="note">カテゴリをタップするとタグ別の内訳が見られます</p>}
-            </>
-          ) : <div className="empty">{cat ? 'この月の記録がありません' : `${TYPE_JA[type]}の記録がありません`}</div>}
-        </div>
+          {cat && (
+            <div className="card">
+              <h2>明細（{filtered.length}件）</h2>
+              {filtered.length
+                ? filtered.map(e => <EntryItem key={e.id} entry={e} showDate onOpen={onOpen} />)
+                : <div className="empty">この月の記録がありません</div>}
+            </div>
+          )}
+        </>
       )}
 
-      {compareRows && (
-        <div className="card">
-          <h2>先月との比較（{cat ? `${cat}のタグ別` : `カテゴリ別の${TYPE_JA[type]}`}）</h2>
-          {prev.untilDay !== null && <p className="note" style={{ margin: '-6px 0 8px' }}>今月は途中なので、先月も{prev.untilDay}日までの金額で比べています</p>}
-          {compareRows.length ? (
-            <CompareRows
-              rows={compareRows} withEmoji={!cat} upIsGood={upIsGood}
-              onPick={k => { if (cat) setTag(k); else setCat(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            />
-          ) : <div className="empty">今月・先月とも記録がありません</div>}
-        </div>
-      )}
-
-      <div className="card">
-        <h2>
-          {cat ? `${path.slice(1).join(' › ')}の推移` : '月ごとの収入と支出'}
-          <span className="range-seg" role="group" aria-label="表示する期間">
-            {([6, 12] as const).map(n => (
-              <button key={n} className={span === n ? 'on' : ''} onClick={() => setSpan(n)}>{n}か月</button>
-            ))}
-          </span>
-        </h2>
-        {!cat && (
-          <div className="legend">
-            <span><i style={{ background: 'var(--series-income)' }} />収入</span>
-            <span><i style={{ background: 'var(--series-expense)' }} />支出</span>
+      {page === 'compare' && (
+        <>
+          {typeSeg}
+          {filters(false)}
+          <div className="card">
+            <h2>{compareCat ? `${compareCat}のタグ別` : `カテゴリ別の${TYPE_JA[type]}`}</h2>
+            <p className="note" style={{ margin: '-6px 0 8px' }}>
+              {prev.untilDay !== null ? `今月は途中なので、先月も${prev.untilDay}日までの金額で比べています` : `${monthNum(ym)}月と${prev.label}を比べています`}
+            </p>
+            {compareRows && compareRows.length ? (
+              <CompareRows rows={compareRows} withEmoji={!compareCat} upIsGood={upIsGood} onPick={pick} />
+            ) : <div className="empty">今月・先月とも記録がありません</div>}
+            {!compareCat && compareRows && compareRows.length > 0 && <p className="note">カテゴリをタップするとタグ別に比べられます</p>}
           </div>
-        )}
-        <TrendChart months={trend.months} series={trend.series} currentYm={ym} showBalance={!cat} />
-      </div>
+        </>
+      )}
 
-      {!cat && (
-        <div className="card">
-          <h2>毎月の収支（直近{span}か月）</h2>
-          <div className="legend">
-            <span><i style={{ background: 'var(--income)' }} />黒字（0より上）</span>
-            <span><i style={{ background: 'var(--critical)' }} />赤字（0より下）</span>
+      {page === 'trend' && (
+        <>
+          {typeSeg}
+          {filters(true)}
+          <div className="card">
+            <h2>{cat ? `${path.slice(1).join(' › ')}の推移` : '月ごとの収入と支出'}{spanSeg}</h2>
+            {!cat && (
+              <div className="legend">
+                <span><i style={{ background: 'var(--series-income)' }} />収入</span>
+                <span><i style={{ background: 'var(--series-expense)' }} />支出</span>
+              </div>
+            )}
+            <TrendChart months={trend.months} series={trend.series} currentYm={ym} showBalance={!cat} />
+            {!cat && <p className="note">カテゴリを選ぶと、そのカテゴリだけの推移になります</p>}
           </div>
-          <BalanceChart months={balance} currentYm={ym} />
-        </div>
+        </>
       )}
 
-      {cat && (
-        <div className="card">
-          <h2>明細（{filtered.length}件）</h2>
-          {filtered.length
-            ? filtered.map(e => <EntryItem key={e.id} entry={e} showDate onOpen={onOpen} />)
-            : <div className="empty">この月の記録がありません</div>}
-        </div>
+      {page === 'balance' && (
+        <>
+          <div className="card">
+            <div className="mini3">
+              <div><small>収入</small><b className="num pos">{yen(t.inc)}</b></div>
+              <div><small>支出</small><b className="num">{yen(t.exp)}</b></div>
+              <div><small>収支</small><b className={`num ${t.bal >= 0 ? 'pos' : 'neg'}`}>{signed(t.bal)}</b></div>
+            </div>
+          </div>
+          <div className="card">
+            <h2>毎月の収支（直近{span}か月）{spanSeg}</h2>
+            <div className="legend">
+              <span><i style={{ background: 'var(--income)' }} />黒字（0より上）</span>
+              <span><i style={{ background: 'var(--critical)' }} />赤字（0より下）</span>
+            </div>
+            <BalanceChart months={balance} currentYm={ym} />
+          </div>
+        </>
       )}
+
+      {pageNav}
     </section>
   );
 }

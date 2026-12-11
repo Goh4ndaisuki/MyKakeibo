@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
 import { EntrySheet } from './components/EntrySheet';
+import { MenuButton, StatsMenu, statsPageLabel } from './components/StatsMenu';
 import { SyncBadge } from './components/SyncBadge';
 import { TabBar, VIEW_LABELS } from './components/TabBar';
 import { useStore } from './store';
-import type { Entry, StatsFilter, ViewId } from '../shared/types';
+import type { Entry, StatsFilter, StatsPage, ViewId } from '../shared/types';
+import { useTheme } from './theme';
 import { addMonths, currentYm, todayStr, ymLabel, ymOf } from './utils';
 import { History } from './views/History';
 import { Home } from './views/Home';
@@ -15,11 +17,16 @@ export function App() {
   const [view, setView] = useState<ViewId>('home');
   const [ym, setYm] = useState(currentYm);
   const [filter, setFilter] = useState<StatsFilter>({ type: 'expense', cat: null, tag: null });
+  const [statsPage, setStatsPage] = useState<StatsPage>('breakdown');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useTheme();
   const [sheet, setSheet] = useState<{ open: boolean; entry: Entry | null }>({ open: false, entry: null });
 
   const go = useCallback((v: ViewId) => { setView(v); window.scrollTo(0, 0); }, []);
   const openEntry = useCallback((e: Entry) => setSheet({ open: true, entry: e }), []);
   const closeSheet = useCallback(() => setSheet(s => ({ ...s, open: false })), []);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const pickPage = useCallback((p: StatsPage) => { setStatsPage(p); window.scrollTo(0, 0); }, []);
   const onSaved = useCallback((date: string) => setYm(ymOf(date)), []);
 
   if (error) {
@@ -31,9 +38,10 @@ export function App() {
 
   return (
     <>
-      <header>
+      <header className={view === 'stats' ? 'compact' : undefined}>
         <div className="head-l">
-          <h1>{VIEW_LABELS[view]}</h1>
+          {view === 'stats' && <MenuButton onClick={() => setMenuOpen(true)} />}
+          <h1>{view === 'stats' ? statsPageLabel(statsPage) : VIEW_LABELS[view]}</h1>
           <SyncBadge />
         </div>
         <div className="month-nav" style={{ visibility: view === 'settings' ? 'hidden' : 'visible' }}>
@@ -46,11 +54,12 @@ export function App() {
       <main>
         {view === 'home' && <Home ym={ym} onOpen={openEntry} go={go} />}
         {view === 'list' && <History ym={ym} onOpen={openEntry} />}
-        {view === 'stats' && <Stats ym={ym} filter={filter} setFilter={setFilter} onOpen={openEntry} />}
-        {view === 'settings' && <Settings />}
+        {view === 'stats' && <Stats ym={ym} page={statsPage} onPage={setStatsPage} filter={filter} setFilter={setFilter} onOpen={openEntry} />}
+        {view === 'settings' && <Settings theme={theme} setTheme={setTheme} />}
       </main>
 
       <TabBar view={view} onChange={go} onAdd={() => setSheet({ open: true, entry: null })} />
+      <StatsMenu open={menuOpen && view === 'stats'} page={statsPage} onPick={pickPage} onClose={closeMenu} />
       <EntrySheet open={sheet.open} entry={sheet.entry} defaultDate={defaultDate} onClose={closeSheet} onSaved={onSaved} />
     </>
   );

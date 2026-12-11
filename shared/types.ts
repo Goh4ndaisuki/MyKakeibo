@@ -87,6 +87,9 @@ export interface ApiError {
 
 export type ViewId = 'home' | 'list' | 'stats' | 'settings';
 
+/** 集計画面のページ（内訳／先月比較／推移／収支） */
+export type StatsPage = 'breakdown' | 'compare' | 'trend' | 'balance';
+
 /** 集計画面の絞り込み。tag: null=すべて、''=タグなし */
 export interface StatsFilter {
   type: EntryType;

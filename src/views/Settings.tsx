@@ -3,6 +3,7 @@ import type { Backup, EntryType, Settings as SettingsT } from '../../shared/type
 import { syncLabel } from '../components/SyncBadge';
 import { normalizeBackup, useStore } from '../store';
 import { fetchMe, LoginRequired, Offline, relogin } from '../sync';
+import type { ThemePref } from '../theme';
 import { useToast } from '../toast';
 import { downloadFile, emo, tkey, todayStr, TYPE_JA, yen } from '../utils';
 
@@ -13,7 +14,13 @@ function explain(e: unknown): string {
   return e instanceof Error ? e.message : '失敗しました';
 }
 
-export function Settings() {
+const THEMES: { id: ThemePref; label: string }[] = [
+  { id: 'system', label: '端末に合わせる' },
+  { id: 'light', label: 'ライト' },
+  { id: 'dark', label: 'ダーク' }
+];
+
+export function Settings({ theme, setTheme }: { theme: ThemePref; setTheme: (t: ThemePref) => void }) {
   const store = useStore();
   const { settings, setSettings, entries } = store;
   const toast = useToast();
@@ -143,6 +150,16 @@ export function Settings() {
 
   return (
     <section className="view active">
+      <div className="card">
+        <h2>画面の表示</h2>
+        <div className="seg seg3" role="group" aria-label="画面の明るさ">
+          {THEMES.map(t => (
+            <button key={t.id} className={theme === t.id ? 'on' : ''} onClick={() => setTheme(t.id)}>{t.label}</button>
+          ))}
+        </div>
+        <p className="note">「端末に合わせる」は、スマホのダークモード設定に自動で合わせます。この設定は端末ごとに保存されます</p>
+      </div>
+
       <div className="card">
         <h2>月の予算（支出）</h2>
         <input type="number" className="field num" inputMode="numeric" placeholder="例: 150000（空欄で無効）" value={budget} onChange={e => setBudget(e.target.value)} />
